@@ -1,20 +1,31 @@
-import os, datetime as dt
+import os
+import datetime as dt
 import streamlit as st
 from dotenv import load_dotenv
 from data import CASES, as_text
 
 load_dotenv()
-LIVE = bool(os.getenv("HINDSIGHT_API_KEY") and os.getenv("GROQ_API_KEY"))
-BANK = os.getenv("BANK_ID", "repeat-deviation-guard")
-EQUIPMENT = ["Tablet Press 3", "Tablet Press 1", "Coating Pan 2"]
 
+def get_config(key, default=None):
+    try:
+        return st.secrets.get(key, os.getenv(key, default))
+    except Exception:
+        return os.getenv(key, default)
+
+LIVE = bool(
+    get_config("HINDSIGHT_API_KEY")
+    and get_config("GROQ_API_KEY")
+)
+
+BANK = get_config("BANK_ID", "repeat-deviation-guard")
+EQUIPMENT = ["Tablet Press 3", "Tablet Press 1", "Coating Pan 2"]
 st.set_page_config(page_title="Repeat Deviation Guard", page_icon="💊", layout="wide")
 st.session_state.setdefault("local", [])
 
 def hindsight(method, **kw):
     from hindsight_client import Hindsight
-    client = Hindsight(base_url=os.getenv("HINDSIGHT_URL", "https://api.hindsight.vectorize.io"),
-                       api_key=os.getenv("HINDSIGHT_API_KEY"))
+    client = Hindsight(base_url=get_config("HINDSIGHT_URL", "https://api.hindsight.vectorize.io"),
+                       api_key=get_config("HINDSIGHT_API_KEY"))
     try:
         return getattr(client, method)(bank_id=BANK, **kw)
     finally:
@@ -45,8 +56,9 @@ Past records:
 Reply in short sections: Seen before? / Fixes that failed / Fixes that worked / Check first.
 Cite case IDs from the records only. If there are no records, say so and give general checks.
 Never invent history. The QA person makes the final decision."""
-    out = Groq().chat.completions.create(model="openai/gpt-oss-120b",
-                                         messages=[{"role": "user", "content": prompt}])
+    out = Groq(api_key=get_config("GROQ_API_KEY")).chat.completions.create(
+    model="openai/gpt-oss-120b",
+    messages=[{"role": "user", "content": prompt}])
     return out.choices[0].message.content
 
 st.title("Repeat Deviation Guard")
